@@ -6,6 +6,11 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+os.environ.setdefault("AURORA_SECRET_KEY", "clave-de-test")
+os.environ.setdefault("AURORA_SMTP_PASSWORD", "x")
+os.environ.setdefault("AURORA_DB_HOST", "127.0.0.1")
+os.environ.setdefault("AURORA_DB_USER", "test")
+os.environ.setdefault("AURORA_DB_PASSWORD", "test")
 
 @pytest.fixture()
 def app_module(monkeypatch):
