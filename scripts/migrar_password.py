@@ -1,7 +1,7 @@
 import sys
 sys.path.insert(0, "/opt/aurora")
 from werkzeug.security import generate_password_hash
-from ..app import consulta
+from app import consulta
 
 filas = consulta("SELECT id, password FROM usuarios")
 for f in filas:
