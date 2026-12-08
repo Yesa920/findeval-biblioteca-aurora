@@ -133,15 +133,31 @@ def reset():
     return jsonify(ok=True)
 
 
+LIMITE_INTENTOS_RESET = {}
+
 @app.post("/api/reset/confirmar")
-def confirmar_reset():
-    datos = request.get_json(force=True)
-    filas = consulta("SELECT email FROM tokens_reset WHERE email = %s AND token = %s",
-                     (datos.get("email"),datos.get("token")))
+def reset_confirmar():
+    datos = request.get_json(force=True) or {}
+    correo = datos.get("email")
+    token = datos.get("token")
+    nueva = datos.get("nueva")
+
+    intentos = LIMITE_INTENTOS_RESET.get(correo, 0)
+    if intentos >= 5:
+        return jsonify(error="Demasiados intentos, solicita un nuevo código"), 429
+
+    filas = consulta(
+        "SELECT * FROM tokens_reset WHERE email=%s AND token=%s AND creado > NOW() - INTERVAL 15 MINUTE",
+        (correo, token),
+    )
     if not filas:
-        return jsonify(error="Código incorrecto"), 400
-    nueva_hash = generate_password_hash(datos.get("nueva"))
-    consulta("UPDATE usuarios SET password=%s WHERE email=%s", (nueva_hash, datos.get("email")))
+        LIMITE_INTENTOS_RESET[correo] = intentos + 1
+        return jsonify(error="Código incorrecto o caducado"), 400
+
+    LIMITE_INTENTOS_RESET.pop(correo, None)
+    nueva_hash = generate_password_hash(nueva)
+    consulta("UPDATE usuarios SET password=%s WHERE email=%s", (nueva_hash, correo))
+    consulta("DELETE FROM tokens_reset WHERE email=%s", (correo,))
     return jsonify(ok=True)
 
 
