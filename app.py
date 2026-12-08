@@ -12,7 +12,7 @@ import pymysql
 import redis
 import requests
 from flask import Flask, jsonify, request
-
+from werkzeug.utils import secure_filename
 from config import DB, REDIS_URL, SECRETS, TMP_PORTADAS
 
 app = Flask(__name__)
@@ -119,7 +119,10 @@ def confirmar_reset():
 def subir_portada(socio_id):
     """El socio sube la foto que se muestra en su carnet impreso."""
     os.makedirs(PORTADAS, exist_ok=True)
-    destino = os.path.join(PORTADAS, request.headers.get("X-Nombre-Fichero", f"portada-{socio_id}.jpg"))
+    nombre = secure_filename(request.headers.get("X-Nombre-Fichero", f"portada-{socio_id}.jpg"))
+    if not nombre:
+        return jsonify(error="Nombre de fichero no válido"), 400
+    destino = os.path.join(PORTADAS, nombre)
     with open(destino, "wb") as f:
         f.write(request.get_data())
     return jsonify(ok=True, guardado=destino)
