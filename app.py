@@ -12,6 +12,9 @@ import time
 import pymysql
 import redis
 import requests
+import ipaddress
+import socket
+from urllib.parse import urlparse
 from flask import Flask, jsonify, request
 from werkzeug.utils import secure_filename
 from config import DB, REDIS_URL, SECRETS, TMP_PORTADAS
@@ -123,6 +126,22 @@ def importar_catalogo():
     r = requests.get(url, timeout=5)
     return jsonify(status=r.status_code, inicio=r.text[:300])
 
+DOMINIOS_CATALOGO_PERMITIDOS = {"catalogo.aurora.madrid", "editoriales-demo.aurora.madrid"}
+
+
+def url_segura(url):
+    partes = urlparse(url)
+    if partes.scheme not in ("http", "https"):
+        return False
+    if partes.hostname not in DOMINIOS_CATALOGO_PERMITIDOS:
+        return False
+    try:
+        ip = ipaddress.ip_address(socket.gethostbyname(partes.hostname))
+    except (socket.gaierror, ValueError):
+        return False
+    if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+        return False
+    return True
 
 @app.post("/api/reset")
 def reset():
