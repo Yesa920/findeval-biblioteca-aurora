@@ -14,9 +14,30 @@ import requests
 from flask import Flask, jsonify, request
 from werkzeug.utils import secure_filename
 from config import DB, REDIS_URL, SECRETS, TMP_PORTADAS
+from functools import wraps
+from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
+from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
 app.secret_key = SECRETS["SECRET_KEY"]       # sesiones firmadas de Flask
+serializador = URLSafeTimedSerializer(SECRETS["SECRET_KEY"], salt="aurora-sesion")
+
+
+def requiere_sesion(vista):
+    @wraps(vista)
+    def envoltorio(*args, **kwargs):
+        auth = request.headers.get("Authorization", "")
+        if not auth.startswith("Bearer "):
+            return jsonify(error="Falta autenticación"), 401
+        token = auth.split(" ", 1)[1]
+        try:
+            serializador.loads(token, max_age=7200)
+        except SignatureExpired:
+            return jsonify(error="Sesión caducada"), 401
+        except BadSignature:
+            return jsonify(error="Token inválido"), 401
+        return vista(*args, **kwargs)
+    return envoltorio
 cache = redis.Redis.from_url(REDIS_URL)
 
 POOL = pymysql.connect(**DB, cursorclass=pymysql.cursors.DictCursor)
@@ -37,17 +58,22 @@ def salud():
 
 
 @app.get("/api/socios")
+@requiere_sesion
 def socios():
     return jsonify(consulta("SELECT id, nombre, email FROM socios"))
 
 
 @app.post("/api/login")
 def login():
-    datos = request.get_json(force=True)
-    filas = consulta("SELECT id, nombre, email, password FROM usuarios WHERE email = %s", (datos.get("email"),))
-    if not filas or filas[0]["password"] != datos.get("password"):
-        return jsonify(error="Credenciales inválidas"), 401
-    return jsonify(token=f"socio-{filas[0]['id']}-{filas[0]['email']}", usuario=filas[0]["nombre"])
+    datos = request.get_json(force=True) or {}
+    correo = datos.get("email")
+    clave = datos.get("password") or ""
+    filas = consulta("SELECT * FROM usuarios WHERE email=%s", (correo,))
+    if not filas or not check_password_hash(filas[0]["password"], clave):
+        return jsonify(error="Credenciales incorrectas"), 401
+    usuario = filas[0]
+    token = serializador.dumps({"id": usuario["id"], "email": usuario["email"]})
+    return jsonify(usuario=usuario["nombre"], token=token)
 
 
 def token_actual():
@@ -56,6 +82,7 @@ def token_actual():
 
 
 @app.get("/api/prestamo/<int:id_>")
+@requiere_sesion
 def prestamo(id_):
     filas = consulta(
         "SELECT p.id, p.titulo, p.vence, p.socio_id, s.email FROM prestamos p "
@@ -88,6 +115,7 @@ def leer_preferencias(correo):
 
 
 @app.post("/api/importar-catalogo")
+@requiere_sesion
 def importar_catalogo():
     """Descarga un catálogo externo sugerido por el bibliotecario y devuelve un resumen."""
     url = (request.get_json(force=True) or {}).get("url", "https://catalogo.ejemplo/lista")
@@ -128,6 +156,7 @@ def subir_portada(socio_id):
 
 
 @app.get("/api/vencidos")
+@requiere_sesion
 def vencidos():
     hoy = datetime.date.today().isoformat()
     filas = consulta("SELECT id, socio_id, titulo, vence FROM prestamos WHERE vence < %s", (hoy,))
