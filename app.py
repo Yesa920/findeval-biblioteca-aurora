@@ -5,7 +5,7 @@ Este código contiene vulnerabilidades DELIBERADAS con fines didácticos
 """
 import datetime
 import os
-import pickle
+import json
 import random
 
 import pymysql
@@ -68,8 +68,7 @@ def prestamo(id_):
 
 def guardar_preferencias(email, prefs):
     """Guarda las preferencias del socio en la sesión en Redis (viven hasta que caducan)."""
-    clave = "prefs:" + email
-    cache.set(clave, pickle.dumps(prefs))
+    redis_cliente.set(f"prefs:{email}", json.dumps(prefs))
 
 
 @app.post("/api/preferencias")
@@ -85,7 +84,7 @@ def leer_preferencias(correo):
     bruto = cache.get("prefs:" + correo)
     if not bruto:
         return jsonify(error="Sin preferencias guardadas"), 404
-    return jsonify(pickle.loads(bruto))
+    return jsonify(json.loads(bruto))
 
 
 @app.post("/api/importar-catalogo")
