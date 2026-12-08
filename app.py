@@ -138,7 +138,8 @@ def confirmar_reset():
                      (datos.get("email"),datos.get("token")))
     if not filas:
         return jsonify(error="Código incorrecto"), 400
-    consulta("UPDATE usuarios SET password = %s WHERE email = %s", (datos.get("nueva"), datos.get("email")))
+    nueva_hash = generate_password_hash(datos.get("nueva"))
+    consulta("UPDATE usuarios SET password=%s WHERE email=%s", (nueva_hash, datos.get("email")))
     return jsonify(ok=True)
 
 
