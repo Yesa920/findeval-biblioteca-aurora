@@ -1,7 +1,10 @@
-import pickle
+import json
 
+from werkzeug.security import generate_password_hash
+
+HASH = generate_password_hash("Biblio2025!")
 USUARIO = {"id": 1, "nombre": "Carmen Ruiz",
-           "email": "bibliotecaria@aurora.madrid", "password": "Biblio2025!"}
+           "email": "bibliotecaria@aurora.madrid", "password": HASH}
 
 
 def test_salud(client):
@@ -10,11 +13,12 @@ def test_salud(client):
     assert r.get_json()["ok"] is True
 
 
-def test_login_correcto(client, app_module):
+def test_login_correcto_devuelve_token(client, app_module):
     app_module._cursor.fetchall.return_value = [USUARIO]
     r = client.post("/api/login", json={"email": USUARIO["email"], "password": "Biblio2025!"})
     assert r.status_code == 200
     assert r.get_json()["usuario"] == "Carmen Ruiz"
+    assert "token" in r.get_json()
 
 
 def test_login_password_incorrecta(client, app_module):
@@ -29,23 +33,25 @@ def test_login_usuario_inexistente(client, app_module):
     assert r.status_code == 401
 
 
-def test_prestamo_inexistente(client, app_module):
+def test_prestamo_inexistente(client, app_module, auth):
     app_module._cursor.fetchall.return_value = []
-    assert client.get("/api/prestamo/999").status_code == 404
+    assert client.get("/api/prestamo/999", headers=auth).status_code == 404
 
 
-def test_vencidos_devuelve_lista(client, app_module):
+def test_vencidos_devuelve_lista(client, app_module, auth):
     app_module._cursor.fetchall.return_value = [
         {"id": 1, "socio_id": 1, "titulo": "Ficciones", "vence": "2026-09-15"}]
-    r = client.get("/api/vencidos")
+    r = client.get("/api/vencidos", headers=auth)
     assert r.status_code == 200
     assert len(r.get_json()) == 1
 
 
-def test_preferencias_se_guardan_en_redis(client, app_module):
+def test_preferencias_se_guardan_en_redis_como_json(client, app_module):
     r = client.post("/api/preferencias", json={"email": "a@b.es", "tema": "oscuro"})
     assert r.status_code == 200
-    app_module._redis.set.assert_called_once()
+    clave, valor = app_module._redis.set.call_args[0][:2]
+    assert clave == "prefs:a@b.es"
+    assert json.loads(valor)["tema"] == "oscuro"
 
 
 def test_preferencias_inexistentes(client, app_module):
@@ -54,7 +60,7 @@ def test_preferencias_inexistentes(client, app_module):
 
 
 def test_preferencias_se_leen(client, app_module):
-    app_module._redis.get.return_value = pickle.dumps({"tema": "oscuro"})
+    app_module._redis.get.return_value = json.dumps({"tema": "oscuro"}).encode()
     r = client.get("/api/preferencias/a@b.es")
     assert r.status_code == 200
     assert r.get_json() == {"tema": "oscuro"}

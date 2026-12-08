@@ -36,13 +36,16 @@ def bd_limpia(app_real):
     for tabla in TABLAS:
         app_real.consulta(f"DROP TABLE IF EXISTS {tabla}")
     sql = (RAIZ / "setup.sql").read_text(encoding="utf-8")
-    for s in sentencias(sql):
-        if s.upper().startswith(("CREATE DATABASE", "USE ")):
-            continue
-        app_real.consulta(s)
+    from werkzeug.security import generate_password_hash    
+    for f in app_real.consulta("SELECT id, password FROM usuarios"):
+        if not f["password"].startswith(("pbkdf2:", "scrypt:")):
+            app_real.consulta("UPDATE usuarios SET password=%s WHERE id=%s",
+                              (generate_password_hash(f["password"]), f["id"]))
     return app_real
 
 
 @pytest.fixture()
-def client_real(bd_limpia):
-    return bd_limpia.app.test_client()
+def auth_real(client_real):
+    r = client_real.post("/api/login", json={"email": "bibliotecaria@aurora.madrid",
+                                             "password": "Biblio2025!"})
+    return {"Authorization": f"Bearer {r.get_json()['token']}"}
