@@ -117,15 +117,6 @@ def leer_preferencias(correo):
         return jsonify(error="Sin preferencias guardadas"), 404
     return jsonify(json.loads(bruto))
 
-
-@app.post("/api/importar-catalogo")
-@requiere_sesion
-def importar_catalogo():
-    """Descarga un catálogo externo sugerido por el bibliotecario y devuelve un resumen."""
-    url = (request.get_json(force=True) or {}).get("url", "https://catalogo.ejemplo/lista")
-    r = requests.get(url, timeout=5)
-    return jsonify(status=r.status_code, inicio=r.text[:300])
-
 DOMINIOS_CATALOGO_PERMITIDOS = {"catalogo.aurora.madrid", "editoriales-demo.aurora.madrid"}
 
 
@@ -142,6 +133,19 @@ def url_segura(url):
     if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
         return False
     return True
+
+@app.post("/api/importar-catalogo")
+@requiere_sesion
+def importar_catalogo():
+    """Descarga un catálogo externo sugerido por el bibliotecario y devuelve un resumen."""
+    datos = request.get_json(force=True) or {}
+    url = datos.get("url", "")
+    if not url_segura(url):
+        return jsonify(error="URL no permitida"), 400
+    r = requests.get(url, timeout=5)
+    return jsonify(status=r.status_code, inicio=r.text[:300])
+
+
 
 @app.post("/api/reset")
 def reset():
