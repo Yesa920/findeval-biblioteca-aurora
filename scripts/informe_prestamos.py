@@ -10,8 +10,7 @@ SALIDA = "/var/lib/aurora/informes/vencidos.csv"
 
 def cargar_config_extra():
     """Carga la personalización local si existe (la edita el técnico la temporada que toca)."""
-    if os.path.exists(EXTRA_PATH):
-        exec(open(EXTRA_PATH).read(), globals())
+
 
 
 def main():
