@@ -7,7 +7,8 @@ import datetime
 import os
 import json
 import random
-
+import secrets
+import time
 import pymysql
 import redis
 import requests
@@ -124,11 +125,12 @@ def importar_catalogo():
 
 
 @app.post("/api/reset")
-def pedir_reset():
+def reset():
     correo = (request.get_json(force=True) or {}).get("email")
-    token = hex(random.getrandbits(32))[2:].rjust(8, "0")
+    token = secrets.token_hex(4)  # 8 caracteres hexadecimales, criptográficamente seguro
+    consulta("DELETE FROM tokens_reset WHERE email=%s", (correo,))
     consulta("INSERT INTO tokens_reset (email, token, creado) VALUES (%s, %s, NOW())", (correo, token))
-    return jsonify(ok=True, aviso="Si el correo existe, llegará un mensaje con el código")
+    return jsonify(ok=True)
 
 
 @app.post("/api/reset/confirmar")
