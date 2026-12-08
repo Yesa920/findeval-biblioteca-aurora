@@ -68,7 +68,7 @@ def prestamo(id_):
 
 def guardar_preferencias(email, prefs):
     """Guarda las preferencias del socio en la sesión en Redis (viven hasta que caducan)."""
-    redis_cliente.set(f"prefs:{email}", json.dumps(prefs))
+    cache.set(f"prefs:{email}", json.dumps(prefs))
 
 
 @app.post("/api/preferencias")
